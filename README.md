@@ -6,7 +6,7 @@ Official Rhino plug-in for [QUVIAI](https://quvi.ai). Capture your Rhino viewpor
 
 ## Requirements
 
-- Rhino 8 for Windows or Mac
+- Rhino 8 or newer (tested on Rhino 9.1 for Windows)
 - A [QUVIAI account](https://quvi.ai): the free plan includes 5 credits a day, no credit card required
 
 ## Installation
@@ -21,7 +21,7 @@ Official Rhino plug-in for [QUVIAI](https://quvi.ai). Capture your Rhino viewpor
 2. Log in with your QUVIAI email and password, or with Google. Your credit balance is shown in the panel.
 3. Set up the view you want in the active viewport.
 4. Choose a **Category**, **Style**, **Render type**, **Time of day** and **Weather**, and optionally describe the scene in the **Prompt**.
-5. Click **Render active viewport** (the button shows the credit cost). The result opens in a window and is saved to `Documents/QUVIAI`.
+5. Click **Render viewport** (the button shows the credit cost). The result opens in a window and is saved to `Documents/QUVIAI`.
 
 Every render is also saved to your QUVIAI library. Use **Open my library on quvi.ai** in the panel to edit details, change materials, upscale or turn renders into videos. **Buy credits** opens the pricing page.
 
@@ -70,11 +70,13 @@ dotnet build src/QuviaiRhino/QuviaiRhino.csproj -c Release
 bash scripts/build.sh
 ```
 
-Then, on Windows or macOS, create the package with Rhino's Yak tool:
+Then, on Windows or macOS, create the package with Rhino's Yak tool. On a Turkish system set
+`DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` first; otherwise the package name is lower-cased as "quvıaı".
 
-```bash
-cd dist/QUVIAI
-yak build --platform any
+```powershell
+cd dist\QUVIAI
+$env:DOTNET_SYSTEM_GLOBALIZATION_INVARIANT = '1'
+& 'C:\Program Files\Rhino 9\System\Yak.exe' build --platform any
 ```
 
 ## License

@@ -27,7 +27,13 @@ namespace Quviai.Rhino.UI
         private static int _objectCost = 10;
 
         private static readonly Color Muted = Color.FromArgb(128, 128, 128);
-        private static readonly Color Accent = Color.FromArgb(91, 141, 239);
+        // QUVIAI brand (logo) colors
+        private static readonly Color Brand = Color.FromArgb(0, 196, 78);
+        private static readonly Color BrandInk = Color.FromArgb(10, 10, 47);
+        private static readonly Color Accent = Brand;
+        // translucent so it works on both Rhino's light and dark themes
+        private static readonly Color CardBack = Color.FromArgb(128, 128, 128, 36);
+        private static readonly Color DisabledBack = Color.FromArgb(128, 128, 128, 70);
         private static readonly Color ErrorColor = Color.FromArgb(214, 69, 65);
 
         // account
@@ -36,7 +42,7 @@ namespace Quviai.Rhino.UI
         private readonly PasswordBox _password = new PasswordBox { PasswordChar = '•' };
         private readonly Label _accountStatus = new Label { Wrap = WrapMode.Word };
         private readonly Label _creditsValue = new Label { Font = SystemFonts.Bold(16) };
-        private readonly Label _accountEmail = new Label { TextColor = Muted, Font = SystemFonts.Default(8.5f) };
+        private readonly Label _accountEmail = new Label { TextColor = Muted, Font = SystemFonts.Default(8.5f), Wrap = WrapMode.Word };
 
         // render
         private readonly DropDown _category = new DropDown();
@@ -45,7 +51,7 @@ namespace Quviai.Rhino.UI
         private readonly DropDown _dayTime = new DropDown();
         private readonly DropDown _weather = new DropDown();
         private readonly TextArea _prompt = new TextArea { Height = 64, Wrap = true, AcceptsTab = false };
-        private readonly Button _renderButton = new Button { Height = 34, Font = SystemFonts.Bold() };
+        private readonly Button _renderButton = new Button { MinimumSize = new Size(0, 34), Font = SystemFonts.Bold() };
         private readonly ProgressBar _renderProgress = new ProgressBar { MinValue = 0, MaxValue = 100, Visible = false };
         private readonly Label _renderStatus = new Label { Wrap = WrapMode.Word, TextColor = Muted };
 
@@ -53,7 +59,7 @@ namespace Quviai.Rhino.UI
         private readonly RadioButtonList _objMode = new RadioButtonList { Orientation = Orientation.Horizontal, Spacing = new Size(12, 0) };
         private readonly TextBox _objPrompt = new TextBox { PlaceholderText = "e.g. a mid-century lounge chair" };
         private readonly FilePicker _objImage = new FilePicker { FileAction = Eto.FileAction.OpenFile };
-        private readonly Button _objButton = new Button { Height = 34, Font = SystemFonts.Bold() };
+        private readonly Button _objButton = new Button { MinimumSize = new Size(0, 34), Font = SystemFonts.Bold() };
         private readonly ProgressBar _objProgress = new ProgressBar { MinValue = 0, MaxValue = 100, Visible = false };
         private readonly Label _objStatus = new Label { Wrap = WrapMode.Word, TextColor = Muted };
 
@@ -123,7 +129,7 @@ namespace Quviai.Rhino.UI
                 Items =
                 {
                     new Label { Text = "QUVIAI", Font = SystemFonts.Bold(14) },
-                    new Label { Text = "AI renders from your Rhino viewport", TextColor = Muted, Font = SystemFonts.Default(8.5f) },
+                    new Label { Text = "AI renders from your Rhino viewport", TextColor = Muted, Font = SystemFonts.Default(8.5f), Wrap = WrapMode.Word },
                 },
             };
             if (logo == null) return text;
@@ -136,10 +142,17 @@ namespace Quviai.Rhino.UI
 
         private static Control Card(Control body) => new Panel
         {
-            Padding = new Padding(10),
-            BackgroundColor = SystemColors.ControlBackground,
+            Padding = new Padding(12),
+            BackgroundColor = CardBack,
             Content = body,
         };
+
+        /// <summary>Primary action look (brand green); greyed out while disabled.</summary>
+        private static void StylePrimary(Button b)
+        {
+            b.BackgroundColor = b.Enabled ? Brand : DisabledBack;
+            b.TextColor = b.Enabled ? BrandInk : Muted;
+        }
 
         private static Control SectionTitle(string title, string subtitle) => new StackLayout
         {
@@ -214,8 +227,8 @@ namespace Quviai.Rhino.UI
 
         private void UpdateButtonTexts()
         {
-            _renderButton.Text = $"Render active viewport  ·  {_renderCost} credits";
-            _objButton.Text = $"Generate 3D object  ·  {_objectCost} credits";
+            _renderButton.Text = $"Render viewport · {_renderCost} credits";
+            _objButton.Text = $"Generate 3D object · {_objectCost} credits";
         }
 
         private async Task LoadCostsAsync()
@@ -237,7 +250,7 @@ namespace Quviai.Rhino.UI
             {
                 var buy = new Button { Text = "Buy credits" };
                 var refresh = new Button { Text = "↻", Width = 34, ToolTip = "Refresh credits" };
-                var logout = new Button { Text = "Log out" };
+                var logout = new LinkButton { Text = "Log out" };
                 buy.Click += (s, e) => GoogleLogin.OpenBrowser(PricingUrl);
                 refresh.Click += async (s, e) => await RefreshCreditsAsync();
                 logout.Click += (s, e) =>
@@ -248,22 +261,15 @@ namespace Quviai.Rhino.UI
                     UpdateEnabled();
                 };
                 _accountStatus.Text = "";
-                _accountBox.Items.Add(new TableLayout
+                _accountBox.Items.Add(new StackLayout
                 {
-                    Rows =
-                    {
-                        new TableRow(
-                            new TableCell(new StackLayout
-                            {
-                                Spacing = 0,
-                                Items = { new Label { Text = "Credits", TextColor = Muted, Font = SystemFonts.Default(8.5f) }, _creditsValue },
-                            }, true),
-                            new TableCell(new StackLayout
-                            {
-                                Orientation = Orientation.Horizontal, Spacing = 6, VerticalContentAlignment = VerticalAlignment.Center,
-                                Items = { buy, refresh },
-                            })),
-                    },
+                    Spacing = 0,
+                    Items = { new Label { Text = "Credits", TextColor = Muted, Font = SystemFonts.Default(8.5f) }, _creditsValue },
+                });
+                _accountBox.Items.Add(new StackLayout
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 6, VerticalContentAlignment = VerticalAlignment.Center,
+                    Items = { buy, refresh },
                 });
                 _accountBox.Items.Add(_accountEmail);
                 _accountBox.Items.Add(_accountStatus);
@@ -273,17 +279,14 @@ namespace Quviai.Rhino.UI
                          + "upscale, turn renders into videos and more.",
                     Wrap = WrapMode.Word, TextColor = Muted, Font = SystemFonts.Default(8.5f),
                 });
-                _accountBox.Items.Add(new StackLayout
-                {
-                    Orientation = Orientation.Horizontal, Spacing = 12, VerticalContentAlignment = VerticalAlignment.Center,
-                    Items = { Link("Open my library on quvi.ai →", LibraryUrl), logout },
-                });
+                _accountBox.Items.Add(Link("Open my library on quvi.ai →", LibraryUrl));
+                _accountBox.Items.Add(logout);
                 _creditsValue.Text = "…";
                 _ = RefreshCreditsAsync();
             }
             else
             {
-                var login = new Button { Text = "Log in", Height = 30, Font = SystemFonts.Bold() };
+                var login = new Button { Text = "Log in", Height = 30, Font = SystemFonts.Bold(), BackgroundColor = Brand, TextColor = BrandInk };
                 var google = new Button { Text = "Log in with Google", Height = 30 };
                 login.Click += async (s, e) => await LoginAsync(google: false, login, google);
                 google.Click += async (s, e) => await LoginAsync(google: true, login, google);
@@ -329,6 +332,8 @@ namespace Quviai.Rhino.UI
             _objPrompt.Visible = !fromImage;
             _objImage.Visible = fromImage;
             _objButton.Enabled = loggedIn && _objCts == null;
+            StylePrimary(_renderButton);
+            StylePrimary(_objButton);
             const string renderHint = "Log in to render.";
             const string objectHint = "Log in to generate 3D objects.";
             if (!loggedIn)
@@ -513,12 +518,9 @@ namespace Quviai.Rhino.UI
                 var path = Output.Save(glb, "object", prompt ?? "image", ".glb");
                 // Continuations run on Rhino's UI thread (Eto synchronization context), so the document can be used here.
                 var doc = RhinoDoc.ActiveDoc;
-                var imported = false;
-                try { imported = doc != null && doc.Import(path); }
-                catch { imported = false; }
-                doc?.Views.Redraw();
+                var imported = doc != null && Placement.ImportOnGround(doc, path);
                 SetStatus(_objStatus, imported
-                    ? "Done. The object was added to your model (also saved to " + path + ")."
+                    ? "Done. Added to your model and selected. Also saved to " + path + "."
                     : "Done. Saved to " + path + ". Use File > Import to add it to your model.", success: true);
                 _ = RefreshCreditsAsync();
             }

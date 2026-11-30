@@ -9,7 +9,8 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
-    <Version>0.2.0</Version>
+    <Version>0.2.6</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Company>Quick Vision Studios</Company>
     <Product>QUVIAI for Rhino</Product>
     <Title>QUVIAI for Rhino</Title>

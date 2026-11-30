@@ -331,11 +331,11 @@ namespace Quviai.Rhino.Api
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    throw new QuviNetworkException("The server did not respond in time.");
+                    throw new QuviNetworkException("QUVIAI did not respond in time. Check your internet connection and try again.");
                 }
-                catch (HttpRequestException ex)
+                catch (HttpRequestException)
                 {
-                    throw new QuviNetworkException("Could not reach QUVIAI: " + ex.Message);
+                    throw new QuviNetworkException("Could not reach QUVIAI. Check your internet connection and try again.");
                 }
 
                 using (resp)
