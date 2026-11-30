@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Rhino 8 (default .NET Core runtime) on Windows and macOS -->
+    <TargetFramework>net7.0</TargetFramework>
+    <TargetExt>.rhp</TargetExt>
+    <AssemblyName>QuviaiRhino</AssemblyName>
+    <RootNamespace>Quviai.Rhino</RootNamespace>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <Version>0.1.0</Version>
+    <Company>Quick Vision Studios</Company>
+    <Product>QUVIAI for Rhino</Product>
+    <Title>QUVIAI for Rhino</Title>
+    <Description>Turn your Rhino viewport into a photorealistic architectural render with QUVIAI, and generate 3D objects from text or images.</Description>
+    <Copyright>Copyright (c) 2026 Quick Vision Studios</Copyright>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- Rhino provides these assemblies at runtime; never copy them next to the .rhp -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RhinoCommon" Version="8.0.23304.9001" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\icon.png" LogicalName="Quviai.Rhino.icon.png" />
+    <EmbeddedResource Include="Resources\icon.ico" LogicalName="Quviai.Rhino.icon.ico" />
+  </ItemGroup>
+
+</Project>
