@@ -9,7 +9,7 @@ namespace Quviai.Rhino.UI
     /// <summary>Shows a finished render with Save As / Show in folder actions.</summary>
     internal sealed class ResultWindow : Form
     {
-        public ResultWindow(byte[] imageBytes, string savedPath, string? prompt)
+        public ResultWindow(byte[] imageBytes, string savedPath, string? prompt, string libraryUrl)
         {
             Title = "QUVIAI render";
             ClientSize = new Size(960, 640);
@@ -29,6 +29,8 @@ namespace Quviai.Rhino.UI
 
             var saveAs = new Button { Text = "Save as…" };
             var reveal = new Button { Text = "Show in folder" };
+            var library = new Button { Text = "Edit in QUVIAI library →" };
+            library.Click += (s, e) => Quviai.Rhino.Api.GoogleLogin.OpenBrowser(libraryUrl);
             saveAs.Click += (s, e) =>
             {
                 using var dlg = new SaveFileDialog { FileName = Path.GetFileName(savedPath), Title = "Save render" };
@@ -53,7 +55,7 @@ namespace Quviai.Rhino.UI
                         Text = string.IsNullOrEmpty(prompt) ? savedPath : prompt + "\n" + savedPath,
                         Wrap = WrapMode.Word, TextColor = Colors.Gray,
                     }),
-                    new TableRow(new StackLayout { Orientation = Orientation.Horizontal, Spacing = 6, Items = { saveAs, reveal } }),
+                    new TableRow(new StackLayout { Orientation = Orientation.Horizontal, Spacing = 6, Items = { saveAs, reveal, library } }),
                 },
             };
         }

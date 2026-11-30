@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,14 +15,28 @@ namespace Quviai.Rhino.UI
     [Guid("9c41d6a2-7f3b-4e0a-b1f5-6d2e8a4c0b93")]
     public sealed class QuviaiPanel : Panel
     {
+        private const string SiteUrl = "https://quvi.ai/";
+        private const string LibraryUrl = "https://quvi.ai/app";
+        private const string PricingUrl = "https://quvi.ai/pricing/";
+
         private static readonly TimeSpan RenderTimeout = TimeSpan.FromMinutes(15);
         private static readonly TimeSpan ObjectTimeout = TimeSpan.FromMinutes(20);
 
+        // Shown until the live prices load (public /api/operations/credit-costs/).
+        private static int _renderCost = 2;
+        private static int _objectCost = 10;
+
+        private static readonly Color Muted = Color.FromArgb(128, 128, 128);
+        private static readonly Color Accent = Color.FromArgb(91, 141, 239);
+        private static readonly Color ErrorColor = Color.FromArgb(214, 69, 65);
+
         // account
-        private readonly StackLayout _accountBox = new StackLayout { Spacing = 6, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        private readonly StackLayout _accountBox = new StackLayout { Spacing = 8, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         private readonly TextBox _email = new TextBox { PlaceholderText = "Email" };
-        private readonly PasswordBox _password = new PasswordBox();
+        private readonly PasswordBox _password = new PasswordBox { PasswordChar = '•' };
         private readonly Label _accountStatus = new Label { Wrap = WrapMode.Word };
+        private readonly Label _creditsValue = new Label { Font = SystemFonts.Bold(16) };
+        private readonly Label _accountEmail = new Label { TextColor = Muted, Font = SystemFonts.Default(8.5f) };
 
         // render
         private readonly DropDown _category = new DropDown();
@@ -31,18 +44,18 @@ namespace Quviai.Rhino.UI
         private readonly DropDown _renderType = new DropDown();
         private readonly DropDown _dayTime = new DropDown();
         private readonly DropDown _weather = new DropDown();
-        private readonly TextArea _prompt = new TextArea { Height = 70, Wrap = true, AcceptsTab = false };
-        private readonly Button _renderButton = new Button { Text = "Render active viewport" };
+        private readonly TextArea _prompt = new TextArea { Height = 64, Wrap = true, AcceptsTab = false };
+        private readonly Button _renderButton = new Button { Height = 34, Font = SystemFonts.Bold() };
         private readonly ProgressBar _renderProgress = new ProgressBar { MinValue = 0, MaxValue = 100, Visible = false };
-        private readonly Label _renderStatus = new Label { Wrap = WrapMode.Word };
+        private readonly Label _renderStatus = new Label { Wrap = WrapMode.Word, TextColor = Muted };
 
         // 3D object
         private readonly RadioButtonList _objMode = new RadioButtonList { Orientation = Orientation.Horizontal, Spacing = new Size(12, 0) };
         private readonly TextBox _objPrompt = new TextBox { PlaceholderText = "e.g. a mid-century lounge chair" };
         private readonly FilePicker _objImage = new FilePicker { FileAction = Eto.FileAction.OpenFile };
-        private readonly Button _objButton = new Button { Text = "Generate 3D object" };
+        private readonly Button _objButton = new Button { Height = 34, Font = SystemFonts.Bold() };
         private readonly ProgressBar _objProgress = new ProgressBar { MinValue = 0, MaxValue = 100, Visible = false };
-        private readonly Label _objStatus = new Label { Wrap = WrapMode.Word };
+        private readonly Label _objStatus = new Label { Wrap = WrapMode.Word, TextColor = Muted };
 
         private CancellationTokenSource? _renderCts;
         private CancellationTokenSource? _objCts;
@@ -63,66 +76,95 @@ namespace Quviai.Rhino.UI
             _objMode.Items.Add(new ListItem { Text = "From image", Key = "image" });
             _objMode.SelectedKey = "prompt";
             _objImage.Filters.Add(new FileFilter("Images", ".png", ".jpg", ".jpeg", ".webp"));
-            _password.PasswordChar = '•';
 
             _category.SelectedKeyChanged += (s, e) => { FillStyles("no style"); UpdateEnabled(); };
             _renderType.SelectedKeyChanged += (s, e) => UpdateEnabled();
             _objMode.SelectedKeyChanged += (s, e) => UpdateEnabled();
             _renderButton.Click += async (s, e) => await OnRenderAsync();
             _objButton.Click += async (s, e) => await OnObjectAsync();
+            UpdateButtonTexts();
 
             Content = new Scrollable
             {
                 Border = BorderType.None,
+                ExpandContentWidth = true,
                 Content = new StackLayout
                 {
-                    Padding = new Padding(10),
-                    Spacing = 10,
+                    Padding = new Padding(12, 12, 12, 16),
+                    Spacing = 14,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Items =
                     {
                         Header(),
-                        Section("Account", _accountBox),
-                        Section("Render", RenderLayout()),
-                        Section("3D object", ObjectLayout()),
-                        new Label
-                        {
-                            Text = "Rhinoceros is a registered trademark of Robert McNeel & Associates. QUVIAI is not affiliated with McNeel.",
-                            Wrap = WrapMode.Word, Font = SystemFonts.Default(8), TextColor = Colors.Gray,
-                        },
+                        Card(_accountBox),
+                        SectionTitle("Render", "Turn the active viewport into a photorealistic image."),
+                        RenderLayout(),
+                        Divider(),
+                        SectionTitle("3D object", "Generate a 3D model from a description or a photo."),
+                        ObjectLayout(),
+                        Divider(),
+                        Footer(),
                     },
                 },
             };
             BuildAccount();
             UpdateEnabled();
+            _ = LoadCostsAsync();
         }
 
-        // ------------------------------------------------------------------ layout
+        // ------------------------------------------------------------------ layout helpers
 
         private static Control Header()
         {
             var logo = Icons.Logo();
-            var title = new Label { Text = "QUVIAI", Font = SystemFonts.Bold(13) };
-            if (logo == null) return title;
+            var text = new StackLayout
+            {
+                Spacing = 0,
+                Items =
+                {
+                    new Label { Text = "QUVIAI", Font = SystemFonts.Bold(14) },
+                    new Label { Text = "AI renders from your Rhino viewport", TextColor = Muted, Font = SystemFonts.Default(8.5f) },
+                },
+            };
+            if (logo == null) return text;
             return new StackLayout
             {
-                Orientation = Orientation.Horizontal, Spacing = 8, VerticalContentAlignment = VerticalAlignment.Center,
-                Items = { new ImageView { Image = logo, Size = new Size(24, 24) }, title },
+                Orientation = Orientation.Horizontal, Spacing = 10, VerticalContentAlignment = VerticalAlignment.Center,
+                Items = { new ImageView { Image = logo, Size = new Size(32, 32) }, text },
             };
         }
 
-        private static Control Section(string title, Control body) => new GroupBox
+        private static Control Card(Control body) => new Panel
         {
-            Text = title,
-            Padding = new Padding(8),
+            Padding = new Padding(10),
+            BackgroundColor = SystemColors.ControlBackground,
             Content = body,
         };
 
+        private static Control SectionTitle(string title, string subtitle) => new StackLayout
+        {
+            Spacing = 2,
+            Items =
+            {
+                new Label { Text = title, Font = SystemFonts.Bold(11) },
+                new Label { Text = subtitle, TextColor = Muted, Font = SystemFonts.Default(8.5f), Wrap = WrapMode.Word },
+            },
+        };
+
+        private static Control Divider() => new Panel { Height = 1, BackgroundColor = Color.FromArgb(128, 128, 128, 60) };
+
         private static Control Row(string label, Control c) => new TableLayout
         {
-            Spacing = new Size(6, 0),
-            Rows = { new TableRow(new TableCell(new Label { Text = label, Width = 90, VerticalAlignment = VerticalAlignment.Center }), new TableCell(c, true)) },
+            Spacing = new Size(8, 0),
+            Rows = { new TableRow(new TableCell(new Label { Text = label, Width = 84, VerticalAlignment = VerticalAlignment.Center }), new TableCell(c, true)) },
         };
+
+        private static LinkButton Link(string text, string url)
+        {
+            var l = new LinkButton { Text = text };
+            l.Click += (s, e) => GoogleLogin.OpenBrowser(url);
+            return l;
+        }
 
         private Control RenderLayout() => new StackLayout
         {
@@ -135,8 +177,9 @@ namespace Quviai.Rhino.UI
                 Row("Render type", _renderType),
                 Row("Time of day", _dayTime),
                 Row("Weather", _weather),
-                new Label { Text = "Prompt (optional)" },
+                new Label { Text = "Prompt (optional)", TextColor = Muted },
                 _prompt,
+                new Panel { Height = 2 },
                 _renderButton,
                 _renderProgress,
                 _renderStatus,
@@ -147,8 +190,44 @@ namespace Quviai.Rhino.UI
         {
             Spacing = 6,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Items = { _objMode, _objPrompt, _objImage, _objButton, _objProgress, _objStatus },
+            Items = { _objMode, _objPrompt, _objImage, new Panel { Height = 2 }, _objButton, _objProgress, _objStatus },
         };
+
+        private static Control Footer() => new StackLayout
+        {
+            Spacing = 6,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Items =
+            {
+                new StackLayout
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 12,
+                    Items = { Link("quvi.ai", SiteUrl), Link("Pricing", PricingUrl), Link("Support", "mailto:support@quvi.ai") },
+                },
+                new Label
+                {
+                    Text = "Rhinoceros is a registered trademark of Robert McNeel & Associates. QUVIAI is not affiliated with McNeel.",
+                    Wrap = WrapMode.Word, Font = SystemFonts.Default(7.5f), TextColor = Muted,
+                },
+            },
+        };
+
+        private void UpdateButtonTexts()
+        {
+            _renderButton.Text = $"Render active viewport  ·  {_renderCost} credits";
+            _objButton.Text = $"Generate 3D object  ·  {_objectCost} credits";
+        }
+
+        private async Task LoadCostsAsync()
+        {
+            var costs = await QuviaiPlugIn.Instance!.Client.GetCostsAsync();
+            if (costs is { } c)
+            {
+                _renderCost = c.Render;
+                _objectCost = c.Object3D;
+                UpdateButtonTexts();
+            }
+        }
 
         private void BuildAccount()
         {
@@ -156,35 +235,70 @@ namespace Quviai.Rhino.UI
             _accountBox.Items.Clear();
             if (plugin.Client.IsLoggedIn)
             {
-                var refresh = new Button { Text = "Refresh credits" };
+                var buy = new Button { Text = "Buy credits" };
+                var refresh = new Button { Text = "↻", Width = 34, ToolTip = "Refresh credits" };
                 var logout = new Button { Text = "Log out" };
+                buy.Click += (s, e) => GoogleLogin.OpenBrowser(PricingUrl);
                 refresh.Click += async (s, e) => await RefreshCreditsAsync();
                 logout.Click += (s, e) =>
                 {
                     plugin.Client.Logout();
-                    _accountStatus.Text = "Logged out.";
                     BuildAccount();
+                    _accountStatus.Text = "Logged out.";
                     UpdateEnabled();
                 };
+                _accountStatus.Text = "";
+                _accountBox.Items.Add(new TableLayout
+                {
+                    Rows =
+                    {
+                        new TableRow(
+                            new TableCell(new StackLayout
+                            {
+                                Spacing = 0,
+                                Items = { new Label { Text = "Credits", TextColor = Muted, Font = SystemFonts.Default(8.5f) }, _creditsValue },
+                            }, true),
+                            new TableCell(new StackLayout
+                            {
+                                Orientation = Orientation.Horizontal, Spacing = 6, VerticalContentAlignment = VerticalAlignment.Center,
+                                Items = { buy, refresh },
+                            })),
+                    },
+                });
+                _accountBox.Items.Add(_accountEmail);
                 _accountBox.Items.Add(_accountStatus);
-                _accountBox.Items.Add(new StackLayout { Orientation = Orientation.Horizontal, Spacing = 6, Items = { refresh, logout } });
+                _accountBox.Items.Add(new Label
+                {
+                    Text = "Every render is also saved to your QUVIAI library. Open it on quvi.ai to edit details, change materials, "
+                         + "upscale, turn renders into videos and more.",
+                    Wrap = WrapMode.Word, TextColor = Muted, Font = SystemFonts.Default(8.5f),
+                });
+                _accountBox.Items.Add(new StackLayout
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 12, VerticalContentAlignment = VerticalAlignment.Center,
+                    Items = { Link("Open my library on quvi.ai →", LibraryUrl), logout },
+                });
+                _creditsValue.Text = "…";
                 _ = RefreshCreditsAsync();
             }
             else
             {
-                var login = new Button { Text = "Log in" };
-                var google = new Button { Text = "Log in with Google" };
-                var signup = new LinkButton { Text = "No account? Create one for free at quvi.ai" };
+                var login = new Button { Text = "Log in", Height = 30, Font = SystemFonts.Bold() };
+                var google = new Button { Text = "Log in with Google", Height = 30 };
                 login.Click += async (s, e) => await LoginAsync(google: false, login, google);
                 google.Click += async (s, e) => await LoginAsync(google: true, login, google);
                 _password.KeyDown += async (s, e) => { if (e.Key == Keys.Enter) await LoginAsync(false, login, google); };
-                signup.Click += (s, e) => GoogleLogin.OpenBrowser("https://quvi.ai/");
-                _accountStatus.Text = "Log in with your QUVIAI account to render. Credits are used from your account.";
+                _accountStatus.Text = "Log in with your QUVIAI account. Renders use credits from your account.";
+                _accountBox.Items.Add(new Label { Text = "Account", Font = SystemFonts.Bold(11) });
                 _accountBox.Items.Add(_accountStatus);
                 _accountBox.Items.Add(_email);
                 _accountBox.Items.Add(_password);
-                _accountBox.Items.Add(new StackLayout { Orientation = Orientation.Horizontal, Spacing = 6, Items = { login, google } });
-                _accountBox.Items.Add(signup);
+                _accountBox.Items.Add(new TableLayout
+                {
+                    Spacing = new Size(6, 0),
+                    Rows = { new TableRow(new TableCell(login, true), new TableCell(google, true)) },
+                });
+                _accountBox.Items.Add(Link("No account? Create one for free at quvi.ai (5 free credits a day)", SiteUrl));
             }
         }
 
@@ -215,16 +329,24 @@ namespace Quviai.Rhino.UI
             _objPrompt.Visible = !fromImage;
             _objImage.Visible = fromImage;
             _objButton.Enabled = loggedIn && _objCts == null;
+            const string renderHint = "Log in to render.";
+            const string objectHint = "Log in to generate 3D objects.";
             if (!loggedIn)
             {
-                if (_renderCts == null) _renderStatus.Text = "Log in to render.";
-                if (_objCts == null) _objStatus.Text = "Log in to generate 3D objects.";
+                if (_renderCts == null) SetStatus(_renderStatus, renderHint);
+                if (_objCts == null) SetStatus(_objStatus, objectHint);
             }
             else
             {
-                if (_renderCts == null && _renderStatus.Text == "Log in to render.") _renderStatus.Text = "";
-                if (_objCts == null && _objStatus.Text == "Log in to generate 3D objects.") _objStatus.Text = "";
+                if (_renderCts == null && _renderStatus.Text == renderHint) SetStatus(_renderStatus, "");
+                if (_objCts == null && _objStatus.Text == objectHint) SetStatus(_objStatus, "");
             }
+        }
+
+        private static void SetStatus(Label label, string text, bool error = false, bool success = false)
+        {
+            label.Text = text;
+            label.TextColor = error ? ErrorColor : success ? Accent : Muted;
         }
 
         // ------------------------------------------------------------------ account actions
@@ -237,17 +359,17 @@ namespace Quviai.Rhino.UI
             {
                 if (google)
                 {
-                    _accountStatus.Text = "Your browser opened. Finish the Google login there…";
+                    SetStatus(_accountStatus, "Your browser opened. Finish the Google login there…");
                     await GoogleLogin.LoginAsync(client, CancellationToken.None);
                 }
                 else
                 {
                     if (string.IsNullOrWhiteSpace(_email.Text) || string.IsNullOrEmpty(_password.Text))
                     {
-                        _accountStatus.Text = "Enter your email and password.";
+                        SetStatus(_accountStatus, "Enter your email and password.", error: true);
                         return;
                     }
-                    _accountStatus.Text = "Logging in…";
+                    SetStatus(_accountStatus, "Logging in…");
                     await client.LoginAsync(_email.Text.Trim(), _password.Text);
                 }
                 _password.Text = "";
@@ -256,7 +378,7 @@ namespace Quviai.Rhino.UI
             }
             catch (Exception ex)
             {
-                _accountStatus.Text = Friendly(ex);
+                SetStatus(_accountStatus, Friendly(ex), error: true);
             }
             finally
             {
@@ -269,20 +391,21 @@ namespace Quviai.Rhino.UI
             var client = QuviaiPlugIn.Instance!.Client;
             try
             {
-                _accountStatus.Text = "Logged in · checking credits…";
-                var credits = await client.GetCreditsAsync();
-                _accountStatus.Text = credits >= 0 ? $"Logged in · {credits} credits" : "Logged in";
+                var (email, credits) = await client.GetAccountAsync();
+                _creditsValue.Text = credits >= 0 ? credits.ToString() : "–";
+                _accountEmail.Text = string.IsNullOrEmpty(email) ? "" : "Logged in as " + email;
             }
             catch (QuviAuthException)
             {
                 client.Logout();
                 BuildAccount();
                 UpdateEnabled();
-                _accountStatus.Text = "Your session expired. Please log in again.";
+                SetStatus(_accountStatus, "Your session expired. Please log in again.", error: true);
             }
             catch (Exception ex)
             {
-                _accountStatus.Text = "Logged in · " + Friendly(ex);
+                _creditsValue.Text = "–";
+                SetStatus(_accountStatus, Friendly(ex), error: true);
             }
         }
 
@@ -292,7 +415,7 @@ namespace Quviai.Rhino.UI
         {
             var plugin = QuviaiPlugIn.Instance!;
             var doc = RhinoDoc.ActiveDoc;
-            if (doc == null) { _renderStatus.Text = "Open a document first."; return; }
+            if (doc == null) { SetStatus(_renderStatus, "Open a document first.", error: true); return; }
 
             var arch = (string?)_category.SelectedKey != "general";
             var type = arch ? _renderType.SelectedKey : null;
@@ -318,7 +441,7 @@ namespace Quviai.Rhino.UI
             }
             catch (Exception ex)
             {
-                _renderStatus.Text = "Viewport capture failed: " + ex.Message;
+                SetStatus(_renderStatus, "Viewport capture failed: " + ex.Message, error: true);
                 return;
             }
 
@@ -326,7 +449,7 @@ namespace Quviai.Rhino.UI
             UpdateEnabled();
             _renderProgress.Visible = true;
             _renderProgress.Indeterminate = true;
-            _renderStatus.Text = $"Sending “{viewName}” view…";
+            SetStatus(_renderStatus, $"Sending the “{viewName}” view…");
             try
             {
                 var client = plugin.Client;
@@ -336,13 +459,13 @@ namespace Quviai.Rhino.UI
                 var output = QuviClient.FirstOutput(result) ?? throw new QuviException("The render finished but returned no image.");
                 var bytes = await client.GetOutputBytesAsync(output, _renderCts.Token);
                 var path = Output.Save(bytes, "render", viewName);
-                _renderStatus.Text = "Done. Saved to " + path;
-                new ResultWindow(bytes, path, request.Prompt).Show();
+                SetStatus(_renderStatus, "Done. Saved to " + path + " and to your QUVIAI library.", success: true);
+                new ResultWindow(bytes, path, request.Prompt, LibraryUrl).Show();
                 _ = RefreshCreditsAsync();
             }
             catch (Exception ex)
             {
-                _renderStatus.Text = Friendly(ex);
+                SetStatus(_renderStatus, Friendly(ex), error: true);
                 if (ex is QuviAuthException) { plugin.Client.Logout(); BuildAccount(); }
             }
             finally
@@ -363,20 +486,20 @@ namespace Quviai.Rhino.UI
             if (_objMode.SelectedKey == "image")
             {
                 var file = _objImage.FilePath;
-                if (string.IsNullOrEmpty(file) || !File.Exists(file)) { _objStatus.Text = "Choose an image file first."; return; }
+                if (string.IsNullOrEmpty(file) || !File.Exists(file)) { SetStatus(_objStatus, "Choose an image file first.", error: true); return; }
                 image = Convert.ToBase64String(File.ReadAllBytes(file));
             }
             else
             {
                 prompt = (_objPrompt.Text ?? "").Trim();
-                if (prompt.Length == 0) { _objStatus.Text = "Describe the object first."; return; }
+                if (prompt.Length == 0) { SetStatus(_objStatus, "Describe the object first.", error: true); return; }
             }
 
             _objCts = new CancellationTokenSource();
             UpdateEnabled();
             _objProgress.Visible = true;
             _objProgress.Indeterminate = true;
-            _objStatus.Text = "Submitting…";
+            SetStatus(_objStatus, "Submitting…");
             try
             {
                 var client = plugin.Client;
@@ -394,14 +517,14 @@ namespace Quviai.Rhino.UI
                 try { imported = doc != null && doc.Import(path); }
                 catch { imported = false; }
                 doc?.Views.Redraw();
-                _objStatus.Text = imported
-                    ? "Done. The object was imported into the document (also saved to " + path + ")."
-                    : "Done. Saved to " + path + " — use File > Import to bring it into Rhino.";
+                SetStatus(_objStatus, imported
+                    ? "Done. The object was added to your model (also saved to " + path + ")."
+                    : "Done. Saved to " + path + ". Use File > Import to add it to your model.", success: true);
                 _ = RefreshCreditsAsync();
             }
             catch (Exception ex)
             {
-                _objStatus.Text = Friendly(ex);
+                SetStatus(_objStatus, Friendly(ex), error: true);
                 if (ex is QuviAuthException) { plugin.Client.Logout(); BuildAccount(); }
             }
             finally
@@ -422,12 +545,12 @@ namespace Quviai.Rhino.UI
                 bar.Indeterminate = false;
                 bar.Value = (int)Math.Clamp(pct, 0, 100);
             }
-            label.Text = p.Status switch
+            SetStatus(label, p.Status switch
             {
                 "queued" or "pending" or "waiting" when p.QueuePosition > 0 => $"In queue (position {p.QueuePosition})…",
                 "queued" or "pending" or "waiting" => "In queue…",
-                _ => $"{verb}…" + (string.IsNullOrEmpty(p.Eta) ? "" : $" about {p.Eta} left"),
-            };
+                _ => $"{verb}…" + (string.IsNullOrEmpty(p.Eta) || p.Eta == "Completed" ? "" : $" about {p.Eta} left"),
+            });
         }
 
         private static string Friendly(Exception ex) => ex switch

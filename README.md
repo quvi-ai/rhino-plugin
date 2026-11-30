@@ -21,7 +21,9 @@ Official Rhino plug-in for [QUVIAI](https://quvi.ai). Capture your Rhino viewpor
 2. Log in with your QUVIAI email and password, or with Google. Your credit balance is shown in the panel.
 3. Set up the view you want in the active viewport.
 4. Choose a **Category**, **Style**, **Render type**, **Time of day** and **Weather**, and optionally describe the scene in the **Prompt**.
-5. Click **Render active viewport**. The result opens in a window and is saved to `Documents/QUVIAI`.
+5. Click **Render active viewport** (the button shows the credit cost). The result opens in a window and is saved to `Documents/QUVIAI`.
+
+Every render is also saved to your QUVIAI library. Use **Open my library on quvi.ai** in the panel to edit details, change materials, upscale or turn renders into videos. **Buy credits** opens the pricing page.
 
 Defaults match the QUVIAI web app: *Exterior · Day · Sunny*.
 

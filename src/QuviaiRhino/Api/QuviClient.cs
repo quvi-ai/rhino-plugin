@@ -135,12 +135,36 @@ namespace Quviai.Rhino.Api
         // ------------------------------------------------------------------ account
 
         /// <summary>Current credit balance (-1 if unknown).</summary>
-        public async Task<int> GetCreditsAsync(CancellationToken ct = default)
+        public async Task<int> GetCreditsAsync(CancellationToken ct = default) =>
+            (await GetAccountAsync(ct).ConfigureAwait(false)).Credits;
+
+        /// <summary>Email and credit balance of the logged-in user.</summary>
+        public async Task<(string? Email, int Credits)> GetAccountAsync(CancellationToken ct = default)
         {
             var data = await SendAsync(HttpMethod.Get, "/api/user-data/", null, ct: ct).ConfigureAwait(false);
-            var node = data?["credit"];
-            if (node == null) return -1;
-            return int.TryParse(node.ToString(), out var c) ? c : -1;
+            var credits = Int(data, "credit") ?? -1;
+            return (Str(data, "email"), credits);
+        }
+
+        /// <summary>
+        /// Public per-operation credit costs (render, 3d) from /api/operations/credit-costs/.
+        /// Returns null on any problem so callers can fall back to defaults.
+        /// </summary>
+        public async Task<(int Render, int Object3D)?> GetCostsAsync(CancellationToken ct = default)
+        {
+            try
+            {
+                var data = await SendAsync(HttpMethod.Get, "/api/operations/credit-costs/", null, auth: false, ct: ct, timeoutSeconds: 15).ConfigureAwait(false);
+                var ops = data?["operations"] as JsonObject;
+                var render = Int(ops?["render"], "credits");
+                var obj = Int(ops?["3d"], "credits");
+                if (render == null || obj == null) return null;
+                return (render.Value, obj.Value);
+            }
+            catch (QuviException)
+            {
+                return null;
+            }
         }
 
         // ------------------------------------------------------------------ generation
