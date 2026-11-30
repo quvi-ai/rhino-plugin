@@ -8,6 +8,7 @@ using Eto.Drawing;
 using Eto.Forms;
 using Quviai.Rhino.Api;
 using Rhino;
+using QStyles = Quviai.Rhino.Api.Styles;
 
 namespace Quviai.Rhino.UI
 {
@@ -51,12 +52,12 @@ namespace Quviai.Rhino.UI
         public QuviaiPanel()
         {
             var plugin = QuviaiPlugIn.Instance!;
-            Fill(_category, new[] { new Styles.Option("Architectural", "architectural"), new Styles.Option("General", "general") },
+            Fill(_category, new[] { new QStyles.Option("Architectural", "architectural"), new QStyles.Option("General", "general") },
                  plugin.GetOption("category", "architectural"));
             FillStyles(plugin.GetOption("style", "no style"));
-            Fill(_renderType, Styles.RenderTypes, plugin.GetOption("render_type", "exterior"));
-            Fill(_dayTime, Styles.DayTimes, plugin.GetOption("day_time", "day"));
-            Fill(_weather, Styles.Weathers, plugin.GetOption("weather", "sunny"));
+            Fill(_renderType, QStyles.RenderTypes, plugin.GetOption("render_type", "exterior"));
+            Fill(_dayTime, QStyles.DayTimes, plugin.GetOption("day_time", "day"));
+            Fill(_weather, QStyles.Weathers, plugin.GetOption("weather", "sunny"));
             _prompt.Text = plugin.GetOption("prompt", "");
             _objMode.Items.Add(new ListItem { Text = "From prompt", Key = "prompt" });
             _objMode.Items.Add(new ListItem { Text = "From image", Key = "image" });
@@ -189,11 +190,11 @@ namespace Quviai.Rhino.UI
 
         private void FillStyles(string selected)
         {
-            var list = (string?)_category.SelectedKey == "general" ? Styles.General : Styles.Architectural;
+            var list = (string?)_category.SelectedKey == "general" ? QStyles.General : QStyles.Architectural;
             Fill(_style, list, selected);
         }
 
-        private static void Fill(DropDown dd, System.Collections.Generic.IEnumerable<Styles.Option> options, string selected)
+        private static void Fill(DropDown dd, System.Collections.Generic.IEnumerable<QStyles.Option> options, string selected)
         {
             dd.Items.Clear();
             foreach (var o in options) dd.Items.Add(new ListItem { Text = o.Label, Key = o.Value });

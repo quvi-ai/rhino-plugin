@@ -28,6 +28,8 @@ namespace Quviai.Rhino.Api
     public sealed class QuviClient : IDisposable
     {
         public const string DefaultBaseUrl = "https://quvi.ai";
+        private const string PolicyCode = "CONTENT_POLICY_VIOLATION";
+        private const string PolicyMessage = "This request was blocked by our content policy. Please change the prompt or image.";
 
         // Public client identifier used by the QUVIAI backend to route plugin requests (not a secret).
         public const string ClientKey = "quvi_dev_NELiELVUdoN3ATPxaw3fPTjEgNDXNTF1";
@@ -177,8 +179,9 @@ namespace Quviai.Rhino.Api
                 JsonNode? resp;
                 try
                 {
+                    // A failed task is reported with HTTP 500/400 and a JSON body (status "failed" or a policy code).
                     resp = await SendAsync(HttpMethod.Post, "/api/check-queue-status/",
-                        new JsonObject { ["task_id"] = taskId }, ct: ct, timeoutSeconds: 20).ConfigureAwait(false);
+                        new JsonObject { ["task_id"] = taskId }, ct: ct, timeoutSeconds: 20, jsonOnError: true).ConfigureAwait(false);
                     networkErrors = 0;
                 }
                 catch (QuviNetworkException)
@@ -188,6 +191,8 @@ namespace Quviai.Rhino.Api
                     continue;
                 }
 
+                if (Str(resp, "code") == PolicyCode || Str(resp, "error_code") == PolicyCode)
+                    throw new QuviException(PolicyMessage);
                 var status = Str(resp, "status") ?? "unknown";
                 var eta = resp?["eta"] as JsonObject;
                 progress?.Report(new TaskProgress
@@ -199,7 +204,9 @@ namespace Quviai.Rhino.Api
                 });
                 if (status == "completed") return resp?["result"];
                 if (status == "failed")
-                    throw new QuviException(Str(resp, "error") ?? "The task failed.");
+                    throw new QuviException(Str(resp, "error") ?? "The task failed. Any credits used were refunded.");
+                if (status == "not_found")
+                    throw new QuviException("The task could not be found. Please try again.");
                 await Task.Delay(2000, ct).ConfigureAwait(false);
             }
             throw new QuviException("The task did not finish in time. Please try again.");
@@ -280,7 +287,8 @@ namespace Quviai.Rhino.Api
         }
 
         private async Task<JsonNode?> SendAsync(HttpMethod method, string path, JsonNode? body, bool auth = true,
-                                                CancellationToken ct = default, int timeoutSeconds = 120)
+                                                CancellationToken ct = default, int timeoutSeconds = 120,
+                                                bool jsonOnError = false)
         {
             if (auth && _access == null) throw new QuviAuthException("Not logged in.");
             for (var attempt = 0; attempt < 2; attempt++)
@@ -318,6 +326,16 @@ namespace Quviai.Rhino.Api
                         try { return JsonNode.Parse(text); }
                         catch (JsonException) { throw new QuviException("Unexpected response from the server."); }
                     }
+                    if (jsonOnError && (int)resp.StatusCode != 401 && (int)resp.StatusCode != 403)
+                    {
+                        try
+                        {
+                            var errBody = JsonNode.Parse(text);
+                            if (errBody is JsonObject eo && (eo["status"] != null || eo["code"] != null || eo["error_code"] != null))
+                                return errBody;
+                        }
+                        catch (JsonException) { }
+                    }
                     throw ErrorFor((int)resp.StatusCode, text, auth);
                 }
             }
@@ -332,13 +350,14 @@ namespace Quviai.Rhino.Api
                           ?? (body?["non_field_errors"] is JsonArray nf && nf.Count > 0 ? nf[0]?.ToString() : null)
                           ?? $"HTTP {status}";
             var lower = message.ToLowerInvariant();
+            if (Str(body, "code") == PolicyCode || Str(body, "error_code") == PolicyCode) return new QuviException(PolicyMessage);
             if (status == 401 || status == 403)
                 return auth ? new QuviAuthException("Session expired. Please log in again.")
                             : new QuviException(status == 401 ? "Incorrect email or password." : message);
             if (status == 429) return new QuviException("Too many requests. Please wait a moment and try again.");
             if (status == 402 || lower.Contains("credit")) return new QuviException("Not enough credits. You can top up at quvi.ai.");
             if (lower.Contains("moderation") || lower.Contains("content policy") || lower.Contains("not allowed"))
-                return new QuviException("This request was blocked by our content policy. Please change the prompt or image.");
+                return new QuviException(PolicyMessage);
             if (status >= 500) return new QuviException("QUVIAI is temporarily unavailable. Please try again shortly.");
             return new QuviException(message);
         }
