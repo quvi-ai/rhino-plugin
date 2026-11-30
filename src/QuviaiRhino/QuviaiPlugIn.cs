@@ -8,7 +8,6 @@ using Rhino.PlugIns;
 namespace Quviai.Rhino
 {
     /// <summary>QUVIAI for Rhino. Rhinoceros is a registered trademark of Robert McNeel &amp; Associates.</summary>
-    [System.Runtime.InteropServices.Guid("5b7e1f2c-4a1d-4c55-9a0e-3c2f6a9d8e71")]
     public sealed class QuviaiPlugIn : PlugIn
     {
         private const string KeyAccess = "access_token";
