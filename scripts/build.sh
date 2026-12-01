@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds QuviaiRhino.rhp and stages a Yak package folder in dist/.
 # The .yak file itself is created with Rhino's yak tool (Windows/macOS):
-#   cd dist/QUVIAI && yak build --platform any
+#   cd dist/QUVIAI && yak build --platform win   # macOS: add later, after testing
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dotnet build src/QuviaiRhino/QuviaiRhino.csproj -c Release

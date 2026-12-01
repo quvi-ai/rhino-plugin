@@ -7,7 +7,7 @@ Texts and images for the Rhino Package Manager (Yak) and the food4Rhino page.
 The package name, description and keywords come from [`manifest.yml`](../manifest.yml).
 
 - **Package name:** `QUVIAI` (users search for "quviai")
-- **Distribution:** `rh8_0-any`. Rhino 9.1 accepts it: tested on Windows with `yak install`, and it loads from `packages\9.0`.
+- **Distribution:** `rh8_0-win` (Windows only for now; macOS will be added as a separate distribution of the same version after it is tested on a Mac). Rhino 9.1 accepts rh8 packages: tested on Windows with `yak install`, and it loads from `packages\9.0`.
 
 ## food4Rhino page
 
@@ -40,7 +40,7 @@ QUVIAI for Rhino renders the active viewport as a photorealistic architectural i
 
 **Requirements**
 
-- Rhino 8 or newer (tested on Rhino 9.1 for Windows)
+- Rhino 8 or newer for Windows (tested on Rhino 9.1). macOS support is coming soon.
 - A QUVIAI account (free plan available)
 - Internet connection
 
@@ -79,9 +79,9 @@ Run these in PowerShell on Windows, from the folder that holds the built `.yak`.
 $env:DOTNET_SYSTEM_GLOBALIZATION_INVARIANT = '1'
 $yak = 'C:\Program Files\Rhino 9\System\Yak.exe'
 & $yak login                                                        # opens the browser: log in with the Rhino account
-& $yak push --source https://test.yak.rhino3d.com quviai-<version>-rh8_0-any.yak   # test server (wiped nightly)
+& $yak push --source https://test.yak.rhino3d.com quviai-<version>-rh8_0-win.yak   # test server (wiped nightly)
 & $yak search --source https://test.yak.rhino3d.com --all quviai   # check it is there
-& $yak push quviai-<version>-rh8_0-any.yak                        # public Package Manager (cannot be deleted, only yanked)
+& $yak push quviai-<version>-rh8_0-win.yak                        # public Package Manager (cannot be deleted, only yanked)
 ```
 
 Then on food4Rhino: log in with the same Rhino account, create the app page with the texts and images above, and link it to the `QUVIAI` package.

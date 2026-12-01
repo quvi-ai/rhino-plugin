@@ -6,7 +6,7 @@ Official Rhino plug-in for [QUVIAI](https://quvi.ai). Capture your Rhino viewpor
 
 ## Requirements
 
-- Rhino 8 or newer (tested on Rhino 9.1 for Windows)
+- Rhino 8 or newer for Windows (tested on Rhino 9.1). macOS support is coming soon.
 - A [QUVIAI account](https://quvi.ai): the free plan includes 5 credits a day, no credit card required
 
 ## Installation
@@ -76,7 +76,7 @@ Then, on Windows or macOS, create the package with Rhino's Yak tool. On a Turkis
 ```powershell
 cd dist\QUVIAI
 $env:DOTNET_SYSTEM_GLOBALIZATION_INVARIANT = '1'
-& 'C:\Program Files\Rhino 9\System\Yak.exe' build --platform any
+& 'C:\Program Files\Rhino 9\System\Yak.exe' build --platform win
 ```
 
 ## License
